@@ -1,6 +1,6 @@
 from typing import Optional
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, Header, HTTPException
 from fastapi.responses import JSONResponse
 from fastapi.requests import Request
 from pydantic import BaseModel
@@ -128,3 +128,18 @@ def login(creds: Credentials):
         "token_type": "bearer",
         "expires_in": res.session.expires_in,
     }
+
+
+# ---------------- Public & protected ----------------
+
+@app.get("/public/info", summary="Public info (no auth)", tags=["public"])
+def public_info():
+    return {"message": "Welcome stranger! This info is public."}
+
+
+@app.get("/protected/profile", summary="My profile (needs a token)", tags=["protected"])
+def profile(authorization: Optional[str] = Header(default=None)):
+    """Stage 2: only checks that a Bearer token was sent (not verified yet)."""
+    if not authorization or not authorization.startswith("Bearer ") or not authorization[7:].strip():
+        raise HTTPException(status_code=401, detail="Access token required")
+    return {"message": "Token received (not verified yet)"}
