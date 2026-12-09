@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import requests
+from pydantic import BaseModel, Field, ValidationError
 from bs4 import BeautifulSoup
 from urllib.parse import urljoin
 
@@ -17,6 +18,7 @@ MAX_PAGES = 3  # scope: only the first 3 catalogue pages
 
 ROOT = Path(__file__).resolve().parent.parent  # the scraper/ folder
 CACHE_DIR = ROOT / "cache"
+OUTPUT_DIR = ROOT / "output"
 
 session = requests.Session()
 session.headers["User-Agent"] = USER_AGENT
@@ -121,11 +123,54 @@ def extract_book(url, source_page):
     }
 
 
+RATINGS = {"One": 1, "Two": 2, "Three": 3, "Four": 4, "Five": 5}
+
+
+class Book(BaseModel):
+    """The schema: the shape every finished record must have before it is stored."""
+    title: str = Field(min_length=1)
+    product_url: str = Field(pattern=r"^https?://")  # canonical URL = the record's identity
+    price_text: str
+    price_gbp: float = Field(ge=0)
+    availability_text: str
+    rating_text: str
+    rating: int = Field(ge=1, le=5)
+    description: str | None = None  # optional: some books have none
+    source_page: str = Field(pattern=r"^https?://")
+    fetched_at: str
+
+
+def normalize(raw):
+    """Adds clean values next to the raw text: "£51.77" -> 51.77, "Three" -> 3."""
+    record = dict(raw)
+    price = (raw["price_text"] or "").replace("£", "").replace(",", "").strip()
+    try:
+        record["price_gbp"] = float(price)
+    except ValueError:
+        record["price_gbp"] = None  # not a number -> the schema will reject this record
+    record["rating"] = RATINGS.get(raw["rating_text"])
+    return record
+
+
+def save_json(name, data):
+    OUTPUT_DIR.mkdir(exist_ok=True)
+    (OUTPUT_DIR / name).write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+
+
 def main():
     check_robots()
-    raw_records = [extract_book(url, source) for url, source in discover_books()]
-    print(json.dumps(raw_records[0], indent=2, ensure_ascii=False))
-    print(f"detail_pages={len(raw_records)}")
+    books, errors = {}, []
+    for url, source in discover_books():
+        record = normalize(extract_book(url, source))
+        try:
+            book = Book(**record)  # validate BEFORE storing
+            books[book.product_url] = book.model_dump()  # keyed by URL -> no duplicates
+        except (ValidationError, TypeError, ValueError) as e:
+            errors.append({"product_url": url, "reason": str(e)})
+
+    save_json("books.json", sorted(books.values(), key=lambda b: b["product_url"]))
+    save_json("errors.json", errors)
+    print(f"valid_records={len(books)} invalid_records={len(errors)}")
 
 
 if __name__ == "__main__":
