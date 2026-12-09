@@ -9,7 +9,9 @@ The same API has used three kinds of storage:
 | A1 | a Python list in memory (lost on restart) |
 | A2 | a SQLite file `tasks.db` |
 | A3 | PostgreSQL running in a Docker container |
-| **A4 (now)** | **+ user accounts with Supabase Auth and protected routes (JWT)** |
+| A4 | + user accounts with Supabase Auth and protected routes (JWT) |
+
+**A9 — The polite scraper** lives in its own folder: see [`scraper/README.md`](./scraper/README.md).
 
 ## Run everything (one command)
 
