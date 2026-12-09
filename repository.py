@@ -30,3 +30,14 @@ def init_db():
                 "INSERT INTO tasks (title, done) VALUES (%s, %s)",
                 [("Buy milk", False), ("Walk the dog", False), ("Learn FastAPI", True)],
             )
+
+
+def list_tasks():
+    with get_db() as conn:
+        return conn.execute("SELECT * FROM tasks ORDER BY id").fetchall()
+
+
+def get_task(task_id):
+    """Returns the task as a dict, or None if it does not exist."""
+    with get_db() as conn:
+        return conn.execute("SELECT * FROM tasks WHERE id = %s", (task_id,)).fetchone()
