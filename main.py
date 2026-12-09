@@ -1,6 +1,6 @@
 from typing import Optional
 
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.responses import JSONResponse
 from fastapi.requests import Request
 from pydantic import BaseModel
@@ -138,16 +138,19 @@ def public_info():
 
 
 @app.get("/protected/profile", summary="My profile (needs a token)", tags=["protected"])
-def profile(authorization: Optional[str] = Header(default=None)):
-    """Returns the logged-in user's id, email and creation date. 401 if the token is missing or invalid."""
-    if not authorization or not authorization.startswith("Bearer ") or not authorization[7:].strip():
-        raise HTTPException(status_code=401, detail="Access token required")
-    token = authorization[7:].strip()
-    try:
-        res = auth.get_supabase().auth.get_user(token)  # asks Supabase: is this token real?
-    except Exception:
-        res = None
-    if not res or not res.user:
-        raise HTTPException(status_code=401, detail="Invalid or expired token")
-    user = res.user
+def profile(current=Depends(auth.get_current_user)):
+    """Returns the logged-in user's id, email and creation date."""
+    user = current["user"]
     return {"id": user.id, "email": user.email, "created_at": str(user.created_at)}
+
+
+@app.get("/protected/dashboard", summary="My dashboard (needs a token)", tags=["protected"])
+def dashboard(current=Depends(auth.get_current_user)):
+    """Second protected route: same guard, no new auth code."""
+    return {"message": f"Welcome to your dashboard, {current['user'].email}!"}
+
+
+@app.post("/auth/logout", status_code=204, summary="Log out (needs a token)", tags=["auth"])
+def logout(current=Depends(auth.get_current_user)):
+    """Ends the user's session in Supabase. Returns 204 with no body."""
+    auth.get_supabase().auth.admin.sign_out(current["token"])
