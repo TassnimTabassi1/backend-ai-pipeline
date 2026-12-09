@@ -1,6 +1,8 @@
 """A9 - The polite scraper (Books to Scrape, first 3 catalogue pages)."""
+import json
 import os
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 import requests
@@ -19,6 +21,17 @@ CACHE_DIR = ROOT / "cache"
 session = requests.Session()
 session.headers["User-Agent"] = USER_AGENT
 last_request = 0.0
+
+
+def fetched_at(cache_name):
+    """Provenance: when the page was downloaded (= when its cache file was written), in UTC."""
+    mtime = (CACHE_DIR / cache_name).stat().st_mtime
+    return datetime.fromtimestamp(mtime, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def cache_name_for(url):
+    """books.toscrape.com/catalogue/a-light-in-the-attic_1000/index.html -> book-a-light-in-the-attic_1000.html"""
+    return "book-" + url.rstrip("/").split("/")[-2] + ".html"
 
 
 def fetch(url, cache_name):
@@ -83,9 +96,36 @@ def discover_books():
     return list(unique.items())
 
 
+def text_or_none(element):
+    return element.get_text(strip=True) if element else None
+
+
+def extract_book(url, source_page):
+    """Reads one book page and returns the raw record (8 keys, strings as they appear on the page)."""
+    name = cache_name_for(url)
+    soup = BeautifulSoup(fetch(url, name), "html.parser")
+    main_box = soup.select_one("div.product_main")  # aim at the product area, not the whole page
+    rating = main_box.select_one("p.star-rating") if main_box else None
+    rating_text = next((c for c in rating["class"] if c != "star-rating"), None) if rating else None
+    description = soup.select_one("#product_description ~ p")  # the <p> right after the heading
+    return {
+        "title": text_or_none(main_box.select_one("h1")) if main_box else None,
+        "product_url": url,
+        "price_text": text_or_none(main_box.select_one("p.price_color")) if main_box else None,
+        "availability_text": " ".join(main_box.select_one("p.availability").get_text().split())
+        if main_box and main_box.select_one("p.availability") else None,
+        "rating_text": rating_text,
+        "description": text_or_none(description),  # None when the book has no description
+        "source_page": source_page,
+        "fetched_at": fetched_at(name),
+    }
+
+
 def main():
     check_robots()
-    discover_books()
+    raw_records = [extract_book(url, source) for url, source in discover_books()]
+    print(json.dumps(raw_records[0], indent=2, ensure_ascii=False))
+    print(f"detail_pages={len(raw_records)}")
 
 
 if __name__ == "__main__":
