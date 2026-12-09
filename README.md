@@ -1,4 +1,4 @@
-# Task API — CRUD API (FastAPI + Postgres in Docker)
+# Task API — FastAPI + Postgres in Docker + Supabase Auth
 
 A small CRUD API for a to-do list, built with **Python** and **FastAPI** for the FlyRank Internship — Backend Track.
 
@@ -8,7 +8,8 @@ The same API has used three kinds of storage:
 |---|---|
 | A1 | a Python list in memory (lost on restart) |
 | A2 | a SQLite file `tasks.db` |
-| **A3 (now)** | **PostgreSQL running in a Docker container** |
+| A3 | PostgreSQL running in a Docker container |
+| **A4 (now)** | **+ user accounts with Supabase Auth and protected routes (JWT)** |
 
 ## Run everything (one command)
 
@@ -42,6 +43,7 @@ The database password is never written in the code. It comes from `.env`, which 
 |---|---|
 | `main.py` | routes (the API) |
 | `repository.py` | **the only file that talks to the database** (parameterized SQL with `%s`) |
+| `auth.py` | **the only file that talks to Supabase Auth** + the reusable guard `get_current_user` |
 | `Dockerfile` | builds the app image |
 | `compose.yaml` | starts `api` + `db` (Postgres 16 with a volume `taskdata`) |
 | `.env.example` | variables to copy into `.env` |
@@ -72,6 +74,53 @@ content-type: application/json
 
 {"id":6,"title":"Buy bread","done":false}
 ~~~
+
+## A4 — Authentication with Supabase
+
+Users sign up and log in through **Supabase Auth** (the Identity Provider). Supabase stores the accounts, hashes the passwords and signs the tokens. This API never stores a password: it only forwards credentials to Supabase and **verifies the JWT** that clients send back in the header `Authorization: Bearer <token>`.
+
+### Setup (once)
+
+1. Create a free project on [supabase.com](https://supabase.com).
+2. In **Authentication → Sign In / Providers → Email**, turn **Confirm email** off (practice project only), so a new user can log in right away.
+3. In **Project Settings → API**, copy the **Project URL** and the **anon** key (never the `service_role` key).
+4. Put them in `.env` (copied from `.env.example`, git-ignored):
+
+~~~
+SUPABASE_URL=https://your-project-id.supabase.co
+SUPABASE_KEY=your-anon-key
+~~~
+
+Then run everything with `docker compose up --build`. The log shows `Server running and connected to Supabase`.
+
+### Auth endpoints
+
+| Method | Path | Auth needed? | Success | Errors |
+|---|---|---|---|---|
+| POST | `/auth/signup` | no | 201 + user | 400 (missing email/password) |
+| POST | `/auth/login` | no | 200 + `access_token`, `refresh_token` | 400 (missing fields), 401 (wrong credentials) |
+| POST | `/auth/logout` | **yes** (Bearer token) | 204 | 401 |
+| GET | `/public/info` | no | 200 | — |
+| GET | `/protected/profile` | **yes** (Bearer token) | 200 + id, email, created_at | 401 |
+| GET | `/protected/dashboard` | **yes** (Bearer token) | 200 | 401 |
+
+401 messages: `{"error": "Access token required"}` when no/malformed token, `{"error": "Invalid or expired token"}` when Supabase rejects it.
+
+### How the guard works
+
+`auth.py` contains one FastAPI **dependency**, `get_current_user`. Every protected route uses it with `Depends(auth.get_current_user)`:
+
+1. it reads the `Authorization: Bearer <token>` header (FastAPI `HTTPBearer`) → no token = **401**;
+2. it asks Supabase `auth.get_user(token)` if the token is real → expired or changed token = **401**;
+3. otherwise it gives the user to the route, which then runs.
+
+`/protected/dashboard` was added with **zero new auth code**, only `Depends(auth.get_current_user)`, which proves the guard is reusable. `HTTPBearer` also adds the **Authorize** padlock in Swagger.
+
+### Swagger with the padlock
+
+At `http://localhost:8000/docs`: log in with `POST /auth/login`, copy the `access_token`, click **Authorize**, paste it, then **Try it out** on `GET /protected/profile`.
+
+![Swagger UI with the Authorize padlock](./swagger-auth-screenshot.png)
 
 ## Data in the database
 
