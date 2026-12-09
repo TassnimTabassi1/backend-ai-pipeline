@@ -4,6 +4,8 @@ from fastapi.responses import JSONResponse
 from fastapi.requests import Request
 from pydantic import BaseModel
 
+import repository as repo
+
 # Stage 4 note: explored the database manually in DB Browser for SQLite —
 # ran SELECT, WHERE, COUNT(*), UPDATE, and DELETE queries by hand and confirmed
 # the API reflects changes made directly to tasks.db, with no restart needed.
@@ -21,6 +23,8 @@ def get_db():
 
 @app.on_event("startup")
 def startup():
+    repo.init_db()  # Postgres: create table + seed once
+
     conn = get_db()
     cursor = conn.cursor()
 
