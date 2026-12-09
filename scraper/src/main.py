@@ -4,11 +4,14 @@ import time
 from pathlib import Path
 
 import requests
+from bs4 import BeautifulSoup
+from urllib.parse import urljoin
 
 START_URL = os.environ.get("SCRAPER_START_URL", "https://books.toscrape.com/catalogue/page-1.html")
 USER_AGENT = "FlyRankInternship-A9/1.0 (+https://github.com/TassnimTabassi1/todo-api)"
 TIMEOUT = 10  # seconds: never wait forever
 DELAY = 1.0  # seconds between two real requests to the site
+MAX_PAGES = 3  # scope: only the first 3 catalogue pages
 
 ROOT = Path(__file__).resolve().parent.parent  # the scraper/ folder
 CACHE_DIR = ROOT / "cache"
@@ -49,7 +52,7 @@ def check_robots():
     if path.exists():
         print(f"ROBOTS     (cached) {path.read_text(encoding='utf-8')}")
         return
-    url = requests.compat.urljoin(START_URL, "/robots.txt")
+    url = urljoin(START_URL, "/robots.txt")
     response = session.get(url, timeout=TIMEOUT)
     if response.status_code == 404:
         result = "no robots file found (HTTP 404)"
@@ -60,9 +63,29 @@ def check_robots():
     print(f"ROBOTS     {result}")
 
 
+def discover_books():
+    """Follows the site's own "next" link for 3 pages and returns (book_url, source_page) pairs."""
+    books = []
+    page_url = START_URL
+    pages = 0
+    while page_url and pages < MAX_PAGES:
+        pages += 1
+        soup = BeautifulSoup(fetch(page_url, f"catalogue-page-{pages}.html"), "html.parser")
+        for link in soup.select("article.product_pod h3 a"):
+            books.append((urljoin(page_url, link["href"]), page_url))  # relative -> absolute
+        next_link = soup.select_one("li.next a")
+        page_url = urljoin(page_url, next_link["href"]) if next_link else None
+
+    unique = {}
+    for url, source in books:  # remove duplicates, keep the first source page
+        unique.setdefault(url, source)
+    print(f"catalogue_pages={pages} discovered={len(books)} unique_urls={len(unique)}")
+    return list(unique.items())
+
+
 def main():
     check_robots()
-    fetch(START_URL, "catalogue-page-1.html")
+    discover_books()
 
 
 if __name__ == "__main__":
