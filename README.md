@@ -88,6 +88,14 @@ This returned `4` — the total number of tasks stored at that moment, counted d
 
 ![Tasks table in DB Browser for SQLite](./db-browser-screenshot.png)
 
+## A3 — Postgres in Docker (work in progress)
+
+Start Postgres in a container (with a volume, so the data survives):
+
+```bash
+docker run --name taskdb -e POSTGRES_PASSWORD=dev -e POSTGRES_DB=tasks -p 5432:5432 -v taskdata:/var/lib/postgresql/data -d postgres:16
+```
+
 ## Notes
 
 - All data is in-memory only — restarting the server resets the task list back to the 3 seed tasks.
