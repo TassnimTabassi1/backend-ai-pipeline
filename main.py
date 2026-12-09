@@ -15,7 +15,7 @@ app = FastAPI(title="Task API", description="A small CRUD API for managing a to-
 def startup():
     repo.init_db()  # create table if missing + seed 3 tasks only if empty
     auth.get_supabase()  # fails here if SUPABASE_URL / SUPABASE_KEY are wrong
-    print("Server running and connected to Supabase")
+    print("Server running and connected to Supabase", flush=True)
 
 
 class Credentials(BaseModel):
