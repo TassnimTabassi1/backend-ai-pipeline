@@ -18,6 +18,11 @@ def startup():
     print("Server running and connected to Supabase")
 
 
+class Credentials(BaseModel):
+    email: str = ""
+    password: str = ""
+
+
 class TaskCreate(BaseModel):
     title: str = ""
 
@@ -90,3 +95,36 @@ def delete_task(task_id: int):
     """Removes a task by id. 404 if it doesn't exist."""
     if not repo.delete_task(task_id):
         raise HTTPException(status_code=404, detail="Task not found")
+
+
+# ---------------- Auth ----------------
+
+@app.post("/auth/signup", status_code=201, summary="Create a user account", tags=["auth"])
+def signup(creds: Credentials):
+    """Registers a new user in Supabase. 400 if email or password is missing."""
+    if not creds.email.strip() or not creds.password:
+        raise HTTPException(status_code=400, detail="Email and password are required")
+    try:
+        res = auth.get_supabase().auth.sign_up({"email": creds.email, "password": creds.password})
+    except Exception as e:  # e.g. password too short, email already used
+        raise HTTPException(status_code=400, detail=str(e))
+    return res.user.model_dump(mode="json")
+
+
+@app.post("/auth/login", summary="Log in and get a JWT", tags=["auth"])
+def login(creds: Credentials):
+    """Returns the access token (JWT) and refresh token. 401 if the credentials are wrong."""
+    if not creds.email.strip() or not creds.password:
+        raise HTTPException(status_code=400, detail="Email and password are required")
+    try:
+        res = auth.get_supabase().auth.sign_in_with_password(
+            {"email": creds.email, "password": creds.password}
+        )
+    except Exception:
+        raise HTTPException(status_code=401, detail="Invalid login credentials")
+    return {
+        "access_token": res.session.access_token,
+        "refresh_token": res.session.refresh_token,
+        "token_type": "bearer",
+        "expires_in": res.session.expires_in,
+    }
