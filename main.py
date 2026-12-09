@@ -139,7 +139,15 @@ def public_info():
 
 @app.get("/protected/profile", summary="My profile (needs a token)", tags=["protected"])
 def profile(authorization: Optional[str] = Header(default=None)):
-    """Stage 2: only checks that a Bearer token was sent (not verified yet)."""
+    """Returns the logged-in user's id, email and creation date. 401 if the token is missing or invalid."""
     if not authorization or not authorization.startswith("Bearer ") or not authorization[7:].strip():
         raise HTTPException(status_code=401, detail="Access token required")
-    return {"message": "Token received (not verified yet)"}
+    token = authorization[7:].strip()
+    try:
+        res = auth.get_supabase().auth.get_user(token)  # asks Supabase: is this token real?
+    except Exception:
+        res = None
+    if not res or not res.user:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    user = res.user
+    return {"id": user.id, "email": user.email, "created_at": str(user.created_at)}
