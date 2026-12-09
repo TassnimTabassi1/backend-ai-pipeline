@@ -6,6 +6,7 @@ from fastapi.requests import Request
 from pydantic import BaseModel
 
 import repository as repo  # every database line lives in repository.py
+import auth                # every Supabase Auth line lives in auth.py
 
 app = FastAPI(title="Task API", description="A small CRUD API for managing a to-do list.")
 
@@ -13,6 +14,8 @@ app = FastAPI(title="Task API", description="A small CRUD API for managing a to-
 @app.on_event("startup")
 def startup():
     repo.init_db()  # create table if missing + seed 3 tasks only if empty
+    auth.get_supabase()  # fails here if SUPABASE_URL / SUPABASE_KEY are wrong
+    print("Server running and connected to Supabase")
 
 
 class TaskCreate(BaseModel):
