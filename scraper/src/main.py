@@ -1,6 +1,7 @@
 """A9 - The polite scraper (Books to Scrape, first 3 catalogue pages)."""
 import json
 import os
+import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -19,6 +20,11 @@ MAX_PAGES = 3  # scope: only the first 3 catalogue pages
 ROOT = Path(__file__).resolve().parent.parent  # the scraper/ folder
 CACHE_DIR = ROOT / "cache"
 OUTPUT_DIR = ROOT / "output"
+
+# A made-up book URL, added only with --test-failure, to prove one bad page can't kill the run.
+FAKE_URL = urljoin(START_URL, "this-book-does-not-exist_0/index.html")
+
+stats = {"pages_fetched": 0, "cache_hits": 0}
 
 session = requests.Session()
 session.headers["User-Agent"] = USER_AGENT
@@ -42,21 +48,36 @@ def fetch(url, cache_name):
     path = CACHE_DIR / cache_name
     if path.exists():
         html = path.read_text(encoding="utf-8")
+        stats["cache_hits"] += 1
         print(f"CACHE HIT  {cache_name} ({len(html)} chars)")
         return html
 
-    wait = DELAY - (time.time() - last_request)  # be polite: at most 1 request per second
-    if wait > 0:
-        time.sleep(wait)
-    last_request = time.time()
+    for attempt in (1, 2):  # one retry, only for timeouts / network errors / 5xx
+        wait = DELAY - (time.time() - last_request)  # be polite: at most 1 request per second
+        if wait > 0:
+            time.sleep(wait)
+        last_request = time.time()
+        try:
+            response = session.get(url, timeout=TIMEOUT)
+        except requests.RequestException as e:
+            if attempt == 1:
+                print(f"RETRY      {url} ({type(e).__name__})")
+                time.sleep(2)
+                continue
+            raise RuntimeError(f"{type(e).__name__} for {url}")
+        if response.status_code >= 500 and attempt == 1:
+            print(f"RETRY      {url} (HTTP {response.status_code})")
+            time.sleep(2)
+            continue
+        break  # 200, 404, 403... -> no retry (asking again won't change a 404 or 403)
 
-    response = session.get(url, timeout=TIMEOUT)
     if response.status_code != 200:  # only 200 means "here is your page"
         raise RuntimeError(f"HTTP {response.status_code} for {url}")
 
     html = response.content.decode("utf-8")  # the site is UTF-8 ("£" stays "£")
     CACHE_DIR.mkdir(exist_ok=True)
     path.write_text(html, encoding="utf-8")
+    stats["pages_fetched"] += 1
     print(f"FETCH      {cache_name} ({len(html)} chars)")
     return html
 
@@ -158,19 +179,42 @@ def save_json(name, data):
 
 
 def main():
+    started = datetime.now(timezone.utc)
+    t0 = time.time()
     check_robots()
-    books, errors = {}, []
-    for url, source in discover_books():
-        record = normalize(extract_book(url, source))
+    books, errors, failed = {}, [], []
+
+    targets = discover_books()
+    if "--test-failure" in sys.argv:
+        targets.append((FAKE_URL, START_URL))
+
+    for url, source in targets:  # each page on its own: one bad page is logged and skipped
+        try:
+            record = normalize(extract_book(url, source))
+        except Exception as e:
+            print(f"FAILED     {url} ({e})")
+            failed.append({"url": url, "reason": str(e)})
+            continue
         try:
             book = Book(**record)  # validate BEFORE storing
             books[book.product_url] = book.model_dump()  # keyed by URL -> no duplicates
-        except (ValidationError, TypeError, ValueError) as e:
+        except ValidationError as e:
             errors.append({"product_url": url, "reason": str(e)})
 
     save_json("books.json", sorted(books.values(), key=lambda b: b["product_url"]))
     save_json("errors.json", errors)
-    print(f"valid_records={len(books)} invalid_records={len(errors)}")
+    report = {
+        "started_at": started.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "duration_seconds": round(time.time() - t0, 2),
+        "pages_fetched": stats["pages_fetched"],
+        "cache_hits": stats["cache_hits"],
+        "valid_records": len(books),
+        "invalid_records": len(errors),
+        "failed_pages": len(failed),
+        "failures": failed,
+    }
+    save_json("run-report.json", report)
+    print(json.dumps(report, indent=2))
 
 
 if __name__ == "__main__":
