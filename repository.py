@@ -41,3 +41,26 @@ def get_task(task_id):
     """Returns the task as a dict, or None if it does not exist."""
     with get_db() as conn:
         return conn.execute("SELECT * FROM tasks WHERE id = %s", (task_id,)).fetchone()
+
+
+def create_task(title):
+    with get_db() as conn:
+        return conn.execute(
+            "INSERT INTO tasks (title, done) VALUES (%s, %s) RETURNING *", (title, False)
+        ).fetchone()
+
+
+def update_task(task_id, title, done):
+    """Returns the updated task, or None if it does not exist."""
+    with get_db() as conn:
+        return conn.execute(
+            "UPDATE tasks SET title = %s, done = %s WHERE id = %s RETURNING *",
+            (title, done, task_id),
+        ).fetchone()
+
+
+def delete_task(task_id):
+    """Returns True if a task was deleted, False if it did not exist."""
+    with get_db() as conn:
+        row = conn.execute("DELETE FROM tasks WHERE id = %s RETURNING id", (task_id,)).fetchone()
+        return row is not None
