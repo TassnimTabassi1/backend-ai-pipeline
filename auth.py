@@ -15,17 +15,20 @@ def get_supabase() -> Client:
 
 
 # ---------------- The guard (a FastAPI dependency) ----------------
-from typing import Optional
+from fastapi import Depends, HTTPException
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from fastapi import Header, HTTPException
+# HTTPBearer reads "Authorization: Bearer <token>" for us AND adds the
+# "Authorize" padlock in Swagger. auto_error=False -> we send our own 401 message.
+bearer_scheme = HTTPBearer(auto_error=False)
 
 
-def get_current_user(authorization: Optional[str] = Header(default=None)):
+def get_current_user(creds: HTTPAuthorizationCredentials = Depends(bearer_scheme)):
     """Runs BEFORE every protected route. Returns the user, or stops the request with 401."""
-    # 1. extract the token from "Authorization: Bearer <token>"
-    if not authorization or not authorization.startswith("Bearer ") or not authorization[7:].strip():
+    # 1. a token must be present (HTTPBearer gives None if the header is missing or malformed)
+    if creds is None or not creds.credentials:
         raise HTTPException(status_code=401, detail="Access token required")
-    token = authorization[7:].strip()
+    token = creds.credentials
 
     # 2. ask Supabase if the token is real (not expired, not tampered with)
     try:
