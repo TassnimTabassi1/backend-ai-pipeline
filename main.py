@@ -2,11 +2,14 @@ from typing import Optional
 
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.responses import JSONResponse
+from fastapi.exceptions import RequestValidationError
 from fastapi.requests import Request
+import os
 from pydantic import BaseModel
 
 import repository as repo  # every database line lives in repository.py
 import auth                # every Supabase Auth line lives in auth.py
+from llm.schema import STUB, EnrichInput, Enrichment
 
 app = FastAPI(title="Task API", description="A small CRUD API for managing a to-do list.")
 
@@ -30,6 +33,14 @@ class TaskCreate(BaseModel):
 class TaskUpdate(BaseModel):
     title: Optional[str] = None
     done: Optional[bool] = None
+
+
+@app.exception_handler(RequestValidationError)
+def validation_error_handler(request: Request, exc: RequestValidationError):
+    """Bad input -> 400 naming the field (instead of FastAPI's default 422)."""
+    first = exc.errors()[0]
+    field = ".".join(str(part) for part in first["loc"] if part != "body") or "body"
+    return JSONResponse(status_code=400, content={"error": f"{field}: {first['msg']}", "field": field})
 
 
 @app.exception_handler(HTTPException)
@@ -154,3 +165,13 @@ def dashboard(current=Depends(auth.get_current_user)):
 def logout(current=Depends(auth.get_current_user)):
     """Ends the user's session in Supabase. Returns 204 with no body."""
     auth.get_supabase().auth.admin.sign_out(current["token"])
+
+
+# ---------------- A17: LLM endpoint ----------------
+
+@app.post("/enrich", response_model=Enrichment, summary="Categorize a book with an LLM", tags=["llm"])
+def enrich(book: EnrichInput):
+    """Input is validated first (bad input -> 400, no model call). Returns JSON matching the Enrichment schema."""
+    if os.environ.get("LLM_STUB") == "1":
+        return STUB
+    raise HTTPException(status_code=501, detail="Model call not built yet")
