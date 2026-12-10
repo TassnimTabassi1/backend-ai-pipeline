@@ -56,7 +56,7 @@ def enrich_book(title, description):
         {"role": "user", "content": f"Your previous answer was rejected for this reason:\n{error}\n"
                                     "Return only corrected JSON matching the schema."},
     ]
-    text2 = llm.ask_model(repair)
+    text2 = llm.ask_model(repair, repair=True)
     result, error2 = parse_and_validate(text2)
     if result:
         return result

@@ -6,6 +6,8 @@ services:
     environment:
       # inside compose the database host is the service name "db", not localhost
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+    volumes:
+      - ./logs:/app/logs   # quarantine.jsonl stays visible on the host
     depends_on:
       db:
         condition: service_healthy   # wait until Postgres is ready

@@ -10,7 +10,8 @@ from pydantic import BaseModel
 import repository as repo  # every database line lives in repository.py
 import auth                # every Supabase Auth line lives in auth.py
 from llm.enrich import EnrichFailed, enrich_book
-from llm.schema import STUB, EnrichInput, Enrichment
+from llm.client import LLMError
+from llm.schema import FALLBACK, STUB, EnrichInput, Enrichment
 
 app = FastAPI(title="Task API", description="A small CRUD API for managing a to-do list.")
 
@@ -173,9 +174,14 @@ def logout(current=Depends(auth.get_current_user)):
 @app.post("/enrich", response_model=Enrichment, summary="Categorize a book with an LLM", tags=["llm"])
 def enrich(book: EnrichInput):
     """Input is validated first (bad input -> 400, no model call). Returns JSON matching the Enrichment schema."""
-    if os.environ.get("LLM_STUB") == "1":
+    if os.environ.get("LLM_ENABLED", "true").lower() == "false":  # kill switch: no model call
+        print('{"event": "llm_disabled"}', flush=True)
+        return FALLBACK
+    if os.environ.get("LLM_STUB") == "1":  # stub mode: no model call
         return STUB
     try:
         return enrich_book(book.title, book.description)  # never raw model text
     except EnrichFailed as e:
         raise HTTPException(status_code=422, detail=str(e))
+    except LLMError as e:  # timeout -> 504, provider refused -> 502, rate limit -> 503
+        raise HTTPException(status_code=e.status_code, detail=str(e))

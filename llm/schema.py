@@ -28,3 +28,12 @@ STUB = Enrichment(
     confidence=1.0,
     needs_review=False,
 )
+
+
+# Kill switch (LLM_ENABLED=false): a safe, deterministic answer that tells a human to look.
+FALLBACK = Enrichment(
+    category="other",
+    summary="AI enrichment is turned off: this book needs a human review.",
+    confidence=0.0,
+    needs_review=True,
+)

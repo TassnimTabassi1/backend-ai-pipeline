@@ -4,3 +4,4 @@ __pycache__/
 tasks.db
 .git
 *.png
+logs/
