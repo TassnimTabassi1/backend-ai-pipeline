@@ -11,6 +11,9 @@ The same API has used three kinds of storage:
 | A3 | PostgreSQL running in a Docker container |
 | A4 | + user accounts with Supabase Auth and protected routes (JWT) |
 
+**A17 — Put an LLM behind your API:** `POST /enrich` (see the A17 section below and [`JOB-CARD.md`](./JOB-CARD.md)).
+Three environment variables (`LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`) are the only difference between a model running on my laptop (Ollama) and one running in a datacentre (OpenRouter), which is why the provider is never hard-coded.
+
 **A9 — The polite scraper** lives in its own folder: see [`scraper/README.md`](./scraper/README.md).
 
 ## Run everything (one command)
