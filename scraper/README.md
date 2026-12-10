@@ -11,7 +11,7 @@ A small, polite scraper that collects the 60 books listed on the first 3 catalog
 | Why this site? | [toscrape.com](https://toscrape.com) says it is a **sandbox built for people to practise web scraping**. That is my permission. |
 | How much? | Only the **first 3 catalogue pages** (60 books) and their 60 detail pages. Nothing else. |
 | What data? | Public book info only: title, price, availability, star rating, description, page URL. No personal data. |
-| robots.txt | Requested `https://books.toscrape.com/robots.txt` once: **ROBOTS_RESULT** |
+| robots.txt | Requested `https://books.toscrape.com/robots.txt` once: **no robots file found (HTTP 404)** |
 | Why appropriate? | The site exists for scraping practice, the data is public and fake, and the volume is tiny (63 pages, fetched once and then cached). |
 
 I will not reuse this code on another site without checking its rules and terms first.
@@ -74,7 +74,18 @@ Tools: **Requests** (HTTP), **Beautiful Soup** (HTML parsing), **Pydantic** (sch
 
 ## Proof: a real run
 
-RUN_REPORT_HERE
+~~~json
+{
+  "started_at": "2026-12-10T20:36:30Z",
+  "duration_seconds": 62.62,
+  "pages_fetched": 63,
+  "cache_hits": 0,
+  "valid_records": 60,
+  "invalid_records": 0,
+  "failed_pages": 0,
+  "failures": []
+}
+~~~
 
 ## Why no browser?
 
