@@ -9,6 +9,7 @@ from pydantic import BaseModel
 
 import repository as repo  # every database line lives in repository.py
 import auth                # every Supabase Auth line lives in auth.py
+from llm import client as llm
 from llm.schema import STUB, EnrichInput, Enrichment
 
 app = FastAPI(title="Task API", description="A small CRUD API for managing a to-do list.")
@@ -169,9 +170,11 @@ def logout(current=Depends(auth.get_current_user)):
 
 # ---------------- A17: LLM endpoint ----------------
 
-@app.post("/enrich", response_model=Enrichment, summary="Categorize a book with an LLM", tags=["llm"])
+@app.post("/enrich", summary="Categorize a book with an LLM", tags=["llm"])
 def enrich(book: EnrichInput):
     """Input is validated first (bad input -> 400, no model call). Returns JSON matching the Enrichment schema."""
     if os.environ.get("LLM_STUB") == "1":
         return STUB
-    raise HTTPException(status_code=501, detail="Model call not built yet")
+    # Stage 2: for now, return what the model wrote (validation comes in stage 3).
+    text = llm.ask_model(llm.build_messages(book.title, book.description))
+    return {"prompt_version": llm.PROMPT_VERSION, "raw_text": text}
