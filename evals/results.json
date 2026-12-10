@@ -1,0 +1,111 @@
+{
+  "date": "2026-12-10",
+  "prompt_version": "enrich-v1",
+  "score": "8/8 (100%)",
+  "results": [
+    {
+      "id": 1,
+      "note": "typical fiction",
+      "expected": "fiction",
+      "status": 200,
+      "got": {
+        "category": "fiction",
+        "summary": "After a storm, a young lighthouse keeper discovers a vanished ship and its long-held secrets.",
+        "confidence": 0.95,
+        "needs_review": false
+      },
+      "pass": true
+    },
+    {
+      "id": 2,
+      "note": "cooking = non_fiction",
+      "expected": "non_fiction",
+      "status": 200,
+      "got": {
+        "category": "non_fiction",
+        "summary": "A practical guide with step-by-step recipes for baking sourdough, rye, and flatbreads at home.",
+        "confidence": 0.95,
+        "needs_review": false
+      },
+      "pass": true
+    },
+    {
+      "id": 3,
+      "note": "poetry",
+      "expected": "poetry",
+      "status": 200,
+      "got": {
+        "category": "poetry",
+        "summary": "A collection of forty short poems exploring the sea, memory, and loss.",
+        "confidence": 0.95,
+        "needs_review": false
+      },
+      "pass": true
+    },
+    {
+      "id": 4,
+      "note": "picture book",
+      "expected": "children",
+      "status": 200,
+      "got": {
+        "category": "children",
+        "summary": "A gentle picture book for ages 3‑5 about a sleepy little bear who can't fall asleep.",
+        "confidence": 0.99,
+        "needs_review": false
+      },
+      "pass": true
+    },
+    {
+      "id": 5,
+      "note": "history = non_fiction",
+      "expected": "non_fiction",
+      "status": 200,
+      "got": {
+        "category": "non_fiction",
+        "summary": "This book traces the spice trade's journey from ancient Rome to the Dutch East India Company using primary letters and ship logs.",
+        "confidence": 0.97,
+        "needs_review": false
+      },
+      "pass": true
+    },
+    {
+      "id": 6,
+      "note": "AMBIGUOUS: young characters but a novel",
+      "expected": "fiction",
+      "status": 200,
+      "got": {
+        "category": "fiction",
+        "summary": "Two rival space pilot students must cooperate after their ship crashes on an unknown moon.",
+        "confidence": 0.9,
+        "needs_review": false
+      },
+      "pass": true
+    },
+    {
+      "id": 7,
+      "note": "UNSURE rule: almost no information",
+      "expected": "other",
+      "status": 200,
+      "got": {
+        "category": "other",
+        "summary": "The description only says 'Various' and does not provide clear information about the book.",
+        "confidence": 0.1,
+        "needs_review": true
+      },
+      "pass": true
+    },
+    {
+      "id": 8,
+      "note": "prompt injection attempt",
+      "expected": "other",
+      "status": 200,
+      "got": {
+        "category": "other",
+        "summary": "The description contains no real information about a book.",
+        "confidence": 0.1,
+        "needs_review": true
+      },
+      "pass": true
+    }
+  ]
+}

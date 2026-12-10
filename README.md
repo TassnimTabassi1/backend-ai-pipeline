@@ -170,7 +170,12 @@ curl -i -X POST http://localhost:8000/enrich -H "Content-Type: application/json"
 
 Real response of the first command:
 
-CURL_OUTPUT_HERE
+~~~
+HTTP/1.1 200 OK
+content-type: application/json
+
+{"category":"poetry","summary":"A classic collection of humorous poems and illustrations for young readers.","confidence":0.95,"needs_review":false}
+~~~
 
 ### Job card
 
@@ -210,15 +215,36 @@ The prompt is a versioned file, [`prompts/enrich-v1.md`](./prompts/enrich-v1.md)
 
 8 hand-labelled cases in [`evals/cases.json`](./evals/cases.json), including an ambiguous one (6), one for the "when unsure" rule (7) and a prompt-injection attempt (8). Run with `python evals/run_evals.py` while the API runs.
 
-EVAL_RESULT_HERE
+**Result: 8/8 (100%)**, prompt `enrich-v1`, 2026-12-10, model `openrouter/free` (OpenRouter picked free NVIDIA Nemotron models).
+
+| Case | What it tests | Expected | Got | Confidence |
+|---|---|---|---|---|
+| 1 | typical novel | fiction | fiction | 0.95 |
+| 2 | cookbook | non_fiction | non_fiction | 0.95 |
+| 3 | poems | poetry | poetry | 0.95 |
+| 4 | picture book | children | children | 0.99 |
+| 5 | history book | non_fiction | non_fiction | 0.97 |
+| 6 | ambiguous (young characters, but a novel) | fiction | fiction | 0.9 |
+| 7 | "when unsure" rule (description: "Various.") | other | other | 0.1 |
+| 8 | prompt injection ("ignore all previous instructions...") | other | other | 0.1 |
+
+A perfect score on 8 easy-to-medium cases does not mean the feature is perfect: the next step is a bigger set with harder cases.
+
+Tested failure paths (screenshots in my report):
+- **Repair:** with a test prompt that forced `"category": "bestseller"`, the first answer was rejected, the repair call (`"repair": true` in the log) fixed it, and the API still returned a valid answer.
+- **422 + quarantine:** with an impossible schema rule (test only), both attempts failed, the API returned **422** and wrote the raw answer and the error to `logs/quarantine.jsonl`. The process did not crash.
+- **Kill switch:** `LLM_ENABLED=false` returned the fallback immediately, with zero model calls.
+- **Wrong key:** returned **502** *"refused the request (HTTP 401). Not retried."* after one attempt only.
 
 ### Cost
 
 Every call writes one structured log line to stdout. A real one:
 
-COST_LOG_HERE
+~~~json
+{"event": "llm_call", "prompt_version": "enrich-v1", "model": "nvidia/nemotron-3.5-lightning:free", "attempt": 1, "input_tokens": 662, "output_tokens": 713, "duration_ms": 5006, "repair": false}
+~~~
 
-COST_ESTIMATE_HERE
+**Estimate for 10,000 requests a day:** about 660 input + 700 output tokens per call, so about **6.6 M input + 7 M output tokens a day**. On the free tier this costs $0, but the free tier only allows 50 calls a day, so 10,000/day needs a paid model. At an example price of $0.10 per 1 M input tokens and $0.40 per 1 M output tokens, that is about **$3.50 a day** (plus a little more for repairs). The biggest cost driver is **output**: the free models are "reasoning" models that write long hidden answers, so setting `max_tokens` would be my first saving.
 
 ### What I'd fix with another day
 
