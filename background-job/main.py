@@ -1,10 +1,13 @@
 """A7 - Your first background job (FastAPI + Inngest)."""
 import datetime
 import logging
+import uuid
 
 import fastapi
 import inngest
 import inngest.fast_api
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel
 
 logger = logging.getLogger("uvicorn.inngest")
 logger.setLevel(logging.INFO)
@@ -14,10 +17,36 @@ app = fastapi.FastAPI(title="Report API")
 # The worker in the "separate room". is_production=False = talk to the local Dev Server (no keys).
 inngest_client = inngest.Inngest(app_id="report-api", is_production=False, logger=logger)
 
+# In-memory "database" of reports: forgets everything on restart (same lesson as A1, not a bug).
+reports: dict[str, dict] = {}
+
+
+class ReportRequest(BaseModel):
+    topic: str | None = None
+
 
 @app.get("/health")
 def health():
     return {"status": "ok"}
+
+
+@app.post("/reports", status_code=202)
+async def create_report(body: ReportRequest):
+    """The fast door: save the order, send an event, answer 202 at once. No slow work here."""
+    report_id = uuid.uuid4().hex[:8]
+    reports[report_id] = {"id": report_id, "topic": body.topic, "status": "pending"}
+    await inngest_client.send(
+        inngest.Event(name="report/requested", data={"id": report_id, "topic": body.topic})
+    )
+    return {"id": report_id, "status": "pending"}
+
+
+@app.get("/reports/{report_id}")
+def get_report(report_id: str):
+    """Status endpoint: pending first, done + result later (eventual consistency)."""
+    if report_id not in reports:
+        return JSONResponse(status_code=404, content={"error": f"Report {report_id} not found"})
+    return reports[report_id]
 
 
 # --- Background functions ---------------------------------------------------
@@ -31,5 +60,25 @@ async def say_hello(ctx: inngest.Context) -> str:
     return "Hello from the background!"
 
 
+@inngest_client.create_function(
+    fn_id="make-report",
+    trigger=inngest.TriggerEvent(event="report/requested"),
+)
+async def make_report(ctx: inngest.Context) -> str:
+    report_id = ctx.event.data["id"]
+    topic = ctx.event.data["topic"]
+
+    # Step 1: a stand-in for the real slow work (an AI call, a big export...)
+    await ctx.step.sleep("do-the-slow-work", datetime.timedelta(seconds=8))
+
+    # Step 2: build the result and save it
+    async def build_report() -> str:
+        result = f"Report about {topic}: 3 key facts, 1 chart, 0 surprises."
+        reports[report_id] = {"id": report_id, "topic": topic, "status": "done", "result": result}
+        return result
+
+    return await ctx.step.run("build-report", build_report)
+
+
 # Inngest calls our functions through this path: /api/inngest
-inngest.fast_api.serve(app, inngest_client, [say_hello])
+inngest.fast_api.serve(app, inngest_client, [say_hello, make_report])
