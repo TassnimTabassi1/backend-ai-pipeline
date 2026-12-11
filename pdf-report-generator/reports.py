@@ -1,11 +1,17 @@
 """Stage 4: the whole pipeline behind one function - query -> render -> store."""
+import threading
 from datetime import datetime, timezone
+from pathlib import Path
 
 from db import HERE, connect
 from render import build_html, render_pdf
 from report_data import get_report_data
 
 REPORTS_DIR = HERE / "reports"
+
+# Two clicks can arrive at the same moment, in two worker threads. The lock makes
+# "check, then generate" one single step, so the second request waits and then finds the first report.
+_lock = threading.Lock()
 
 
 def to_json(row):
@@ -42,3 +48,22 @@ def generate_report():
     with connect() as conn:
         conn.execute("UPDATE reports SET path = ? WHERE id = ?", (str(path), report_id))
     return get_report(report_id)
+
+
+def todays_report():
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    with connect() as conn:
+        row = conn.execute(
+            "SELECT * FROM reports WHERE day = ? AND path != '' ORDER BY id DESC LIMIT 1", (today,)
+        ).fetchone()
+    return row if row and Path(row["path"]).exists() else None
+
+
+def get_or_create_report(force=False):
+    """Stage 5 - idempotency: same request twice -> one report. Returns (row, created)."""
+    with _lock:
+        if not force:
+            existing = todays_report()
+            if existing:
+                return existing, False  # already generated today: reuse it, no new file
+        return generate_report(), True

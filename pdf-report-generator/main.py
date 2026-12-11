@@ -3,10 +3,15 @@ from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.responses import FileResponse, JSONResponse
+from pydantic import BaseModel
 
-from reports import generate_report, get_report, to_json
+from reports import get_or_create_report, get_report, to_json
 
 app = FastAPI(title="PDF report generator", description="Books report: SQL -> HTML -> PDF, served by link.")
+
+
+class ReportRequest(BaseModel):
+    force: bool = False  # true = generate a new report even if one exists today
 
 
 def not_found(report_id):
@@ -20,10 +25,11 @@ def health():
 
 # Plain "def" (not async): FastAPI runs it in a worker thread, which is what Playwright's sync API needs.
 @app.post("/reports", status_code=201, summary="Generate a PDF report (takes a few seconds)")
-def create_report():
-    """Runs the whole pipeline inside the request: query -> render -> store. Returns the id and a file link."""
-    row = generate_report()
-    return JSONResponse(status_code=201, content=to_json(row))
+def create_report(request: ReportRequest | None = None):
+    """Runs the pipeline inside the request: query -> render -> store.
+    Already generated today? Returns the existing report with 200 instead (send {"force": true} for a new one)."""
+    row, created = get_or_create_report(force=request.force if request else False)
+    return JSONResponse(status_code=201 if created else 200, content=to_json(row))
 
 
 @app.get("/reports/{report_id}", summary="One report record, with its file link")
