@@ -69,8 +69,15 @@ def render_pdf(html, path):
         browser = p.chromium.launch()
         page = browser.new_page()
         page.set_content(html)
-        page.pdf(path=str(path), format="A4", print_background=True,
-                 margin={"top": "15mm", "bottom": "15mm", "left": "12mm", "right": "12mm"})
+        page.pdf(
+            path=str(path), format="A4", print_background=True,
+            margin={"top": "15mm", "bottom": "18mm", "left": "12mm", "right": "12mm"},
+            # repeating footer with page numbers on every page
+            display_header_footer=True,
+            header_template="<span></span>",
+            footer_template='<div style="font-size:8px;color:#6b7280;width:100%;text-align:center;">'
+                            'Books report · page <span class="pageNumber"></span> / <span class="totalPages"></span></div>',
+        )
         browser.close()
     return path
 

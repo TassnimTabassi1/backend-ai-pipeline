@@ -24,6 +24,11 @@ def to_json(row):
     }
 
 
+def list_reports():
+    with connect() as conn:
+        return conn.execute("SELECT * FROM reports WHERE path != '' ORDER BY id DESC").fetchall()
+
+
 def get_report(report_id):
     with connect() as conn:
         return conn.execute("SELECT * FROM reports WHERE id = ?", (report_id,)).fetchone()

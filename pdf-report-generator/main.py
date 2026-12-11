@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
 
-from reports import get_or_create_report, get_report, to_json
+from reports import get_or_create_report, get_report, list_reports, to_json
 
 app = FastAPI(title="PDF report generator", description="Books report: SQL -> HTML -> PDF, served by link.")
 
@@ -32,6 +32,11 @@ def create_report(request: ReportRequest | None = None):
     return JSONResponse(status_code=201 if created else 200, content=to_json(row))
 
 
+@app.get("/reports", summary="All generated reports, newest first (control panel)")
+def all_reports():
+    return [to_json(r) for r in list_reports()]
+
+
 @app.get("/reports/{report_id}", summary="One report record, with its file link")
 def read_report(report_id: int):
     row = get_report(report_id)
@@ -43,4 +48,4 @@ def download_report(report_id: int):
     row = get_report(report_id)
     if not row or not Path(row["path"]).exists():
         return not_found(report_id)
-    return FileResponse(row["path"], media_type="application/pdf", filename=f"books-report-{report_id}.pdf")
+    return FileResponse(row["path"], media_type="application/pdf", filename=f"books-report-{row['day']}-{report_id}.pdf")
