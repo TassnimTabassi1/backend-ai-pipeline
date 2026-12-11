@@ -31,8 +31,11 @@ def health():
 
 
 @app.post("/reports", status_code=202)
-async def create_report(body: ReportRequest):
+async def create_report(body: ReportRequest | None = None):
     """The fast door: save the order, send an event, answer 202 at once. No slow work here."""
+    # Wrong input is rejected at the door: 400, and NO event is sent (a retry would not fix it).
+    if body is None or not body.topic or not body.topic.strip():
+        return JSONResponse(status_code=400, content={"error": "topic is required"})
     report_id = uuid.uuid4().hex[:8]
     reports[report_id] = {"id": report_id, "topic": body.topic, "status": "pending"}
     await inngest_client.send(
@@ -60,9 +63,20 @@ async def say_hello(ctx: inngest.Context) -> str:
     return "Hello from the background!"
 
 
+async def mark_failed(ctx: inngest.Context) -> None:
+    """Runs once when make-report has used all its attempts: the status endpoint then says 'failed'."""
+    original = ctx.event.data["event"]["data"]
+    report = reports.get(original["id"])
+    if report:
+        report["status"] = "failed"
+        report["error"] = ctx.event.data["error"]["message"]
+
+
 @inngest_client.create_function(
     fn_id="make-report",
     trigger=inngest.TriggerEvent(event="report/requested"),
+    retries=2,  # 1 attempt + 2 retries = 3 attempts, with a longer wait each time (backoff)
+    on_failure=mark_failed,
 )
 async def make_report(ctx: inngest.Context) -> str:
     report_id = ctx.event.data["id"]
@@ -73,6 +87,8 @@ async def make_report(ctx: inngest.Context) -> str:
 
     # Step 2: build the result and save it
     async def build_report() -> str:
+        if topic == "fail":
+            raise Exception("The report oven is broken!")
         result = f"Report about {topic}: 3 key facts, 1 chart, 0 surprises."
         reports[report_id] = {"id": report_id, "topic": topic, "status": "done", "result": result}
         return result
