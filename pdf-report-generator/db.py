@@ -13,6 +13,14 @@ CREATE TABLE IF NOT EXISTS books (
     rating INTEGER NOT NULL,
     url    TEXT NOT NULL
 );
+
+-- Bookkeeping for generated PDFs: the file stays on disk, the database only stores its path.
+CREATE TABLE IF NOT EXISTS reports (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    path       TEXT NOT NULL,
+    created_at TEXT NOT NULL,  -- full UTC timestamp
+    day        TEXT NOT NULL   -- YYYY-MM-DD (UTC), used by the once-per-day rule
+);
 """
 
 
