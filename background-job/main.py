@@ -44,6 +44,12 @@ async def create_report(body: ReportRequest | None = None):
     return {"id": report_id, "status": "pending"}
 
 
+@app.get("/reports")
+def list_reports():
+    """Extra: the control panel - every report and its status."""
+    return list(reports.values())
+
+
 @app.get("/reports/{report_id}")
 def get_report(report_id: str):
     """Status endpoint: pending first, done + result later (eventual consistency)."""
@@ -75,6 +81,7 @@ async def mark_failed(ctx: inngest.Context) -> None:
 @inngest_client.create_function(
     fn_id="make-report",
     trigger=inngest.TriggerEvent(event="report/requested"),
+    idempotency="event.data.id",  # same report id twice within 24 h -> Inngest starts only ONE run
     retries=2,  # 1 attempt + 2 retries = 3 attempts, with a longer wait each time (backoff)
     on_failure=mark_failed,
 )
@@ -87,6 +94,8 @@ async def make_report(ctx: inngest.Context) -> str:
 
     # Step 2: build the result and save it
     async def build_report() -> str:
+        if reports.get(report_id, {}).get("status") == "done":
+            return "already built, skipped"  # second safety net: never build the same report twice
         if topic == "fail":
             raise Exception("The report oven is broken!")
         result = f"Report about {topic}: 3 key facts, 1 chart, 0 surprises."
