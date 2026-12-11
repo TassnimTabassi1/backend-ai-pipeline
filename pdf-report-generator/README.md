@@ -12,14 +12,14 @@ cd pdf-report-generator
 pip install -r requirements.txt
 python -m playwright install --with-deps chromium   # headless Chromium for the PDF printing (~1 min)
 python seed.py                                      # creates report.db with the 60 books (safe to run twice)
-uvicorn main:app --port 8000                        # API on http://localhost:8000 (docs: /docs)
+python -m uvicorn main:app --port 8001              # API on http://localhost:8001 (docs: /docs)
 ~~~
 
 Then:
 
 ~~~bash
-time curl -i -X POST http://localhost:8000/reports           # 201 + {"id": 1, "file": "/reports/1/file"} after a short pause
-curl -o my-report.pdf http://localhost:8000/reports/1/file   # download the PDF
+time curl -i -X POST http://localhost:8001/reports           # 201 + {"id": 1, "file": "/reports/1/file"} after a short pause
+curl -o my-report.pdf http://localhost:8001/reports/1/file   # download the PDF
 ~~~
 
 `reports/` (the PDFs) and `report.db` are git-ignored: generated artifacts do not belong in Git, `seed.py` is their recipe.
@@ -69,7 +69,35 @@ Page 1 of a generated report:
 
 ## Proof: POST → download
 
-PROOF_HERE
+Real run (GitHub Codespace, 11 Dec 2026). The report is generated in **1.35 s**, well under the 60 s limit:
+
+```
+$ time curl -i -X POST http://localhost:8001/reports
+HTTP/1.1 201 Created
+content-type: application/json
+
+{"id":1,"created_at":"2026-12-11T13:14:36Z","day":"2026-12-11","file":"/reports/1/file"}
+real    0m1.354s
+```
+
+Download through the link:
+
+```
+$ curl -sS -D - -o /tmp/report.pdf http://localhost:8001/reports/1/file
+HTTP/1.1 200 OK
+content-type: application/pdf
+content-disposition: attachment; filename="books-report-2026-12-11-1.pdf"
+content-length: 45325
+```
+
+Unknown id:
+
+```
+$ curl -i http://localhost:8001/reports/999
+HTTP/1.1 404 Not Found
+
+{"error":"Report 999 not found"}
+```
 
 ## Stage 4 — when would I move this out of the request?
 
@@ -79,4 +107,20 @@ Generating one report takes about a second, which is fine for one person clickin
 
 The check protects against **duplicate work from duplicate requests**: a double-click, a browser retry or an impatient user clicking "Generate" again gets the report that already exists for today instead of a second PDF (a lock makes "check, then generate" one step, so even two requests arriving at the same moment produce one file). In the real world a missing check like this costs money: a "send monthly invoice" button that runs twice **charges or emails the customer twice**, which means refunds, support tickets and lost trust.
 
-DUP_PROOF_HERE
+Real run: two POSTs sent **at the same moment** both get report 1 back (200), no second file:
+
+```
+$ curl -s -w " -> %{http_code}\n" -X POST http://localhost:8001/reports & curl -s -w " -> %{http_code}\n" -X POST http://localhost:8001/reports & wait
+{"id":1,"created_at":"2026-12-11T13:14:36Z","day":"2026-12-11","file":"/reports/1/file"} -> 200
+{"id":1,"created_at":"2026-12-11T13:14:36Z","day":"2026-12-11","file":"/reports/1/file"} -> 200
+```
+
+With `{"force": true}` a new report is made on purpose (201). I sent it twice, so reports 2 and 3 exist:
+
+```
+$ curl -s -w " -> %{http_code}\n" -X POST http://localhost:8001/reports -H "Content-Type: application/json" -d '{"force": true}'
+{"id":3,"created_at":"2026-12-11T13:27:46Z","day":"2026-12-11","file":"/reports/3/file"} -> 201
+
+$ curl -s http://localhost:8001/reports
+[{"id":3,...,"file":"/reports/3/file"},{"id":2,...,"file":"/reports/2/file"},{"id":1,...,"file":"/reports/1/file"}]
+```
